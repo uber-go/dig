@@ -1493,6 +1493,45 @@ func TestGroups(t *testing.T) {
 		})
 	})
 
+	t.Run("flatten via option with As", func(t *testing.T) {
+		c := digtest.New(t)
+		c.RequireProvide(func() []int {
+			return []int{1, 2}
+		}, dig.Group("val,flatten"), dig.As(new(interface{})))
+
+		type in struct {
+			dig.In
+
+			Values []interface{} `group:"val"`
+		}
+
+		c.RequireInvoke(func(i in) {
+			assert.ElementsMatch(t, []interface{}{1, 2}, i.Values)
+		})
+	})
+
+	t.Run("flatten via option with multiple As", func(t *testing.T) {
+		c := digtest.New(t)
+		c.RequireProvide(func() []*bytes.Buffer {
+			return []*bytes.Buffer{bytes.NewBufferString("foo")}
+		}, dig.Group("buffs,flatten"), dig.As(new(io.Reader), new(io.Writer)))
+
+		type in struct {
+			dig.In
+
+			Readers []io.Reader `group:"buffs"`
+			Writers []io.Writer `group:"buffs"`
+		}
+
+		c.RequireInvoke(func(i in) {
+			require.Len(t, i.Readers, 1)
+			require.Len(t, i.Writers, 1)
+			got, err := io.ReadAll(i.Readers[0])
+			require.NoError(t, err)
+			assert.Equal(t, "foo", string(got))
+		})
+	})
+
 	t.Run("flatten via option error if not a slice", func(t *testing.T) {
 		c := digtest.New(t, dig.SetRand(rand.New(rand.NewSource(0))))
 		err := c.Provide(func() int { return 1 }, dig.Group("val,flatten"))
