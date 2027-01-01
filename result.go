@@ -88,16 +88,23 @@ func newResult(t reflect.Type, opts resultOptions) (result, error) {
 				fmt.Sprintf("cannot parse group %q", opts.Group), err)
 		}
 		rg := resultGrouped{Type: t, Group: g.Name, Flatten: g.Flatten}
+		if g.Flatten {
+			if t.Kind() != reflect.Slice {
+				return nil, newErrInvalidInput(fmt.Sprintf(
+					"flatten can be applied to slices only: %v is not a slice", t), nil)
+			}
+			rg.Type = t.Elem()
+		}
 		if len(opts.As) > 0 {
 			var asTypes []reflect.Type
 			for _, as := range opts.As {
 				ifaceType := reflect.TypeOf(as).Elem()
-				if ifaceType == t {
+				if ifaceType == rg.Type {
 					continue
 				}
-				if !t.Implements(ifaceType) {
+				if !rg.Type.Implements(ifaceType) {
 					return nil, newErrInvalidInput(
-						fmt.Sprintf("invalid dig.As: %v does not implement %v", t, ifaceType), nil)
+						fmt.Sprintf("invalid dig.As: %v does not implement %v", rg.Type, ifaceType), nil)
 				}
 				asTypes = append(asTypes, ifaceType)
 			}
@@ -109,13 +116,6 @@ func newResult(t reflect.Type, opts resultOptions) (result, error) {
 		if g.Soft {
 			return nil, newErrInvalidInput(fmt.Sprintf(
 				"cannot use soft with result value groups: soft was used with group:%q", g.Name), nil)
-		}
-		if g.Flatten {
-			if t.Kind() != reflect.Slice {
-				return nil, newErrInvalidInput(fmt.Sprintf(
-					"flatten can be applied to slices only: %v is not a slice", t), nil)
-			}
-			rg.Type = rg.Type.Elem()
 		}
 		return rg, nil
 	default:
@@ -531,5 +531,8 @@ func (rt resultGrouped) Extract(cw containerWriter, decorated bool, v reflect.Va
 	}
 	for i := 0; i < v.Len(); i++ {
 		cw.submitGroupedValue(rt.Group, rt.Type, v.Index(i))
+		for _, asType := range rt.As {
+			cw.submitGroupedValue(rt.Group, asType, v.Index(i))
+		}
 	}
 }
